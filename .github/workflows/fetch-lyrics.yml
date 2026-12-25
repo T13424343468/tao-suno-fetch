@@ -1,0 +1,33 @@
+name: fetch-lyrics
+on:
+  workflow_dispatch:
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: fetch page and extract lyrics
+        run: |
+          curl -sL --max-time 60 "https://suno.com/s/vDKiZRWY7jMWbDcH" -o page.html
+          echo "PAGE_SIZE: $(wc -c < page.html)"
+          python3 - <<'PYEOF'
+          import re, json
+          s = open('page.html', encoding='utf-8', errors='ignore').read()
+          # try JSON string fields likely holding lyrics
+          for key in ['lyrics','prompt_lyrics','lyric']:
+              for m in re.finditer(r'"%s"\s*:\s*"((?:[^"\\]|\\.){40,})"' % key, s):
+                  val = m.group(1)
+                  try:
+                      val = json.loads('"%s"' % val)
+                  except Exception:
+                      pass
+                  print("LYRICS_FIELD[%s]:" % key)
+                  print(val[:6000])
+                  print("===END===")
+          # fallback: CJK-heavy raw segments
+          segs = re.findall(r'[\u4e00-\u9fff][\u4e00-\u9fffA-Za-z0-9，。！？、 \n\r\[\]\\/\']{60,}', s)
+          seen = 0
+          for seg in segs:
+              print("CJK_SEG:", seg[:2000].replace('\n','\\n'))
+              seen += 1
+              if seen >= 6: break
+          PYEOF
